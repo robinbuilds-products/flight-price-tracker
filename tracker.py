@@ -1,3 +1,4 @@
+
 """Flight price tracker: STL -> STT. Pulls prices daily, logs them, builds an Excel workbook, emails on drops."""
 import argparse, csv, json, os, smtplib, ssl, sys, random
 from datetime import date
@@ -9,7 +10,6 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.chart import LineChart, Reference
 from openpyxl.utils import get_column_letter
-
 ROOT = Path(__file__).parent
 HISTORY = ROOT / "data" / "price_history.csv"
 WORKBOOK = ROOT / "data" / "Flight_Price_Tracker.xlsx"
@@ -19,7 +19,6 @@ API = "https://serpapi.com/search.json"
 
 def load_config():
     return json.loads((ROOT / "config.json").read_text())
-
 
 def acceptable(option, airline_code_name):
     """No overnight layovers, no overnight flight legs, and every leg flown by the chosen airline."""
@@ -31,7 +30,6 @@ def acceptable(option, airline_code_name):
         if airline_code_name.lower() not in (leg.get("airline") or "").lower():
             return False
     return True
-
 
 def fetch_live(cfg, win, airline, code, cabin, cabin_code, key):
     params = {"engine": "google_flights", "departure_id": cfg["origin"], "arrival_id": cfg["destination"],
@@ -49,7 +47,6 @@ def fetch_live(cfg, win, airline, code, cabin, cabin_code, key):
     link = data.get("search_metadata", {}).get("google_flights_url", "")
     return best["price"], link
 
-
 def fetch_mock(cfg, win, airline, code, cabin, cabin_code, key, today):
     rnd = random.Random(f"{win['label']}{airline}{cabin}")
     base = 2200 if cabin_code == 3 else 6800
@@ -58,7 +55,6 @@ def fetch_mock(cfg, win, airline, code, cabin, cabin_code, key, today):
     if day >= 3:
         price = int(price * 0.88)  # simulated holiday drop
     return price, "mock-data"
-
 
 def read_history():
     if not HISTORY.exists():
@@ -74,19 +70,16 @@ def write_history(rows):
         w.writeheader()
         w.writerows(rows)
 
-
 def previous_price(rows, new):
     prior = [r for r in rows if r["window"] == new["window"] and r["airline"] == new["airline"]
              and r["cabin"] == new["cabin"] and r["date"] < new["date"]]
     return float(max(prior, key=lambda r: r["date"])["price_total"]) if prior else None
-
 
 def series_for(rows, r):
     """All logged prices (oldest first) for the same window, airline and cabin as row r, up to and including r's date."""
     same = [x for x in rows if x["window"] == r["window"] and x["airline"] == r["airline"]
             and x["cabin"] == r["cabin"] and x["date"] <= r["date"]]
     return [float(x["price_total"]) for x in sorted(same, key=lambda x: x["date"])]
-
 
 def trend_stats(rows, r):
     """Returns (lowest_so_far, amount_above_lowest, avg_7day or None, pct_vs_avg or None)."""
@@ -95,7 +88,6 @@ def trend_stats(rows, r):
     lowest = min(prices)
     avg = sum(prices[-7:]) / 7 if len(prices) >= 7 else None
     return lowest, p - lowest, avg, (p / avg - 1) if avg else None
-
 
 def trend_phrase(rows, r):
     """Up or down versus the 7-day average, or None until 7 days of data exist for this fare."""
@@ -106,7 +98,6 @@ def trend_phrase(rows, r):
     if n == 0:
         return "about the same as its 7-day average"
     return f"{n}% {'above' if pct > 0 else 'below'} its 7-day average"
-
 
 def build_workbook(rows, cfg):
     wb = Workbook()
@@ -189,7 +180,6 @@ def build_workbook(rows, cfg):
     t.add_chart(ch, f"A{len(dates) + 4}")
     wb.save(WORKBOOK)
 
-
 def send_email(subject, body, attach, html=None):
     host = os.environ.get("SMTP_HOST", "smtp.gmail.com")
     user, pwd, to = os.environ["SMTP_USER"], os.environ["SMTP_PASSWORD"], os.environ["ALERT_EMAIL"]
@@ -205,7 +195,6 @@ def send_email(subject, body, attach, html=None):
         s.starttls(context=ssl.create_default_context())
         s.login(user, pwd)
         s.send_message(msg)
-
 
 def build_message(today, new_rows, cfg, all_rows):
     """Friendly automated alert email: returns (plain_text, html)."""
@@ -241,7 +230,12 @@ def build_message(today, new_rows, cfg, all_rows):
         why = ("Right now, only Business fares are showing for these flights. Premium Economy isn't being offered "
                "on this route for your dates. If it becomes available, it will appear in this email automatically.")
     head = "This is an automated email from your flight price tracker."
-    intro = f"Good news, your fares are in. Here's what we found for St. Louis to St. Thomas today, {date_text}."
+    intro = (
+        f"Good news, your fares are in. Here's what we found for "
+        f"St. Louis to St. Thomas today, {date_text}. "
+        f"As a reminder, all fares shown are round-trip totals "
+        f"for {cfg['adults']} travelers, not per person."
+    )
     check_q = "Does the price look right?"
     check_a = "Head to the airline's website now, because fares can change several times throughout the day."
     stop_q = "To stop these emails,"
@@ -264,7 +258,6 @@ def build_message(today, new_rows, cfg, all_rows):
         html.append(f"<p><b>Why only Business?</b> {why}</p>")
     html += [f"<p><b>{check_q}</b> {check_a}</p>", f"<p><b>{stop_q}</b>{stop_a}</p>"]
     return "\n".join(text), "".join(html)
-
 
 def main():
     ap = argparse.ArgumentParser()
@@ -322,7 +315,6 @@ def main():
             print("Alert email sent.")
     if failures and len(failures) == len(cfg["date_windows"]) * len(cfg["airlines"]) * len(cfg["cabins"]) and not a.no_email and not a.mock:
         send_email("Flight tracker: all lookups failed", "\n".join(failures), None)
-
 
 if __name__ == "__main__":
     main()
